@@ -413,6 +413,13 @@ type OrganizationConfigRepresentation struct {
 
 	// SharedIdps Whether identity providers can be shared across organizations
 	SharedIdps *bool `json:"sharedIdps,omitempty"`
+
+	// SwitchOrganizationTokensEnabled Whether `PUT /{realm}/users/switch-organization` may return a token
+	// set. When false, every switch returns 204 with no tokens, whatever
+	// the `tokens` query parameter says. This opts the realm into the
+	// behavior that becomes the only one in the Keycloak 27 release.
+	// Leaving the field out of a config update keeps the current value.
+	SwitchOrganizationTokensEnabled *bool `json:"switchOrganizationTokensEnabled,omitempty"`
 }
 
 // OrganizationDomainRepresentation defines model for OrganizationDomainRepresentation.
@@ -740,6 +747,12 @@ type DeleteOrganizationRolesJSONBody = []OrganizationRoleRepresentation
 
 // CreateOrganizationRolesJSONBody defines parameters for CreateOrganizationRoles.
 type CreateOrganizationRolesJSONBody = []OrganizationRoleRepresentation
+
+// SwitchActiveOrganizationParams defines parameters for SwitchActiveOrganization.
+type SwitchActiveOrganizationParams struct {
+	// Tokens When false, only switch the active organization and return 204 with no tokens. Defaults to true. Ignored (always 204) when the realm's `switchOrganizationTokensEnabled` setting is false.
+	Tokens *bool `form:"tokens,omitempty" json:"tokens,omitempty"`
+}
 
 // RevokeUserRolesInOrganizationJSONBody defines parameters for RevokeUserRolesInOrganization.
 type RevokeUserRolesInOrganizationJSONBody = []OrganizationRoleRepresentation
@@ -1786,21 +1799,21 @@ type ClientInterface interface {
 
 	// SwitchActiveOrganizationWithBody Switch active organization for authenticated user
 	//
-	// Switch the active organization context for the authenticated user.
+	// Switch the active organization context for the authenticated user. Returning a token set from this endpoint is deprecated: from the Keycloak 27 release it always returns 204, and clients refresh their tokens through the token endpoint to pick up the new active organization. Call it with `tokens=false` to get that behavior now.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /{realm}/users/switch-organization (the `SwitchActiveOrganization` operationId).
-	SwitchActiveOrganizationWithBody(ctx context.Context, realm string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SwitchActiveOrganizationWithBody(ctx context.Context, realm string, params *SwitchActiveOrganizationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SwitchActiveOrganization Switch active organization for authenticated user
 	//
-	// Switch the active organization context for the authenticated user.
+	// Switch the active organization context for the authenticated user. Returning a token set from this endpoint is deprecated: from the Keycloak 27 release it always returns 204, and clients refresh their tokens through the token endpoint to pick up the new active organization. Call it with `tokens=false` to get that behavior now.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /{realm}/users/switch-organization (the `SwitchActiveOrganization` operationId).
-	SwitchActiveOrganization(ctx context.Context, realm string, body SwitchActiveOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	SwitchActiveOrganization(ctx context.Context, realm string, params *SwitchActiveOrganizationParams, body SwitchActiveOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListUserOrganizations List organizations for the given user
 	//
@@ -3488,13 +3501,13 @@ func (c *Client) GetActiveOrganization(ctx context.Context, realm string, reqEdi
 
 // SwitchActiveOrganizationWithBody Switch active organization for authenticated user
 //
-// Switch the active organization context for the authenticated user.
+// Switch the active organization context for the authenticated user. Returning a token set from this endpoint is deprecated: from the Keycloak 27 release it always returns 204, and clients refresh their tokens through the token endpoint to pick up the new active organization. Call it with `tokens=false` to get that behavior now.
 //
 // Takes any type of body and a specified content type.
 //
 // Corresponds with PUT /{realm}/users/switch-organization (the `SwitchActiveOrganization` operationId).
-func (c *Client) SwitchActiveOrganizationWithBody(ctx context.Context, realm string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSwitchActiveOrganizationRequestWithBody(c.Server, realm, contentType, body)
+func (c *Client) SwitchActiveOrganizationWithBody(ctx context.Context, realm string, params *SwitchActiveOrganizationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSwitchActiveOrganizationRequestWithBody(c.Server, realm, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3507,13 +3520,13 @@ func (c *Client) SwitchActiveOrganizationWithBody(ctx context.Context, realm str
 
 // SwitchActiveOrganization Switch active organization for authenticated user
 //
-// Switch the active organization context for the authenticated user.
+// Switch the active organization context for the authenticated user. Returning a token set from this endpoint is deprecated: from the Keycloak 27 release it always returns 204, and clients refresh their tokens through the token endpoint to pick up the new active organization. Call it with `tokens=false` to get that behavior now.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PUT /{realm}/users/switch-organization (the `SwitchActiveOrganization` operationId).
-func (c *Client) SwitchActiveOrganization(ctx context.Context, realm string, body SwitchActiveOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSwitchActiveOrganizationRequest(c.Server, realm, body)
+func (c *Client) SwitchActiveOrganization(ctx context.Context, realm string, params *SwitchActiveOrganizationParams, body SwitchActiveOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSwitchActiveOrganizationRequest(c.Server, realm, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7439,18 +7452,18 @@ func NewGetActiveOrganizationRequest(server string, realm string) (*http.Request
 }
 
 // NewSwitchActiveOrganizationRequest calls the generic SwitchActiveOrganization builder with application/json body
-func NewSwitchActiveOrganizationRequest(server string, realm string, body SwitchActiveOrganizationJSONRequestBody) (*http.Request, error) {
+func NewSwitchActiveOrganizationRequest(server string, realm string, params *SwitchActiveOrganizationParams, body SwitchActiveOrganizationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewSwitchActiveOrganizationRequestWithBody(server, realm, "application/json", bodyReader)
+	return NewSwitchActiveOrganizationRequestWithBody(server, realm, params, "application/json", bodyReader)
 }
 
 // NewSwitchActiveOrganizationRequestWithBody constructs an http.Request for the SwitchActiveOrganization method, with any body, and a specified content type
-func NewSwitchActiveOrganizationRequestWithBody(server string, realm string, contentType string, body io.Reader) (*http.Request, error) {
+func NewSwitchActiveOrganizationRequestWithBody(server string, realm string, params *SwitchActiveOrganizationParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -7473,6 +7486,33 @@ func NewSwitchActiveOrganizationRequestWithBody(server string, realm string, con
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tokens != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tokens", *params.Tokens, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
@@ -9088,21 +9128,21 @@ type ClientWithResponsesInterface interface {
 
 	// SwitchActiveOrganizationWithBodyWithResponse Switch active organization for authenticated user
 	//
-	// Switch the active organization context for the authenticated user.
+	// Switch the active organization context for the authenticated user. Returning a token set from this endpoint is deprecated: from the Keycloak 27 release it always returns 204, and clients refresh their tokens through the token endpoint to pick up the new active organization. Call it with `tokens=false` to get that behavior now.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /{realm}/users/switch-organization (the `SwitchActiveOrganization` operationId).
-	SwitchActiveOrganizationWithBodyWithResponse(ctx context.Context, realm string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SwitchActiveOrganizationResponse, error)
+	SwitchActiveOrganizationWithBodyWithResponse(ctx context.Context, realm string, params *SwitchActiveOrganizationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SwitchActiveOrganizationResponse, error)
 
 	// SwitchActiveOrganizationWithResponse Switch active organization for authenticated user
 	//
-	// Switch the active organization context for the authenticated user.
+	// Switch the active organization context for the authenticated user. Returning a token set from this endpoint is deprecated: from the Keycloak 27 release it always returns 204, and clients refresh their tokens through the token endpoint to pick up the new active organization. Call it with `tokens=false` to get that behavior now.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /{realm}/users/switch-organization (the `SwitchActiveOrganization` operationId).
-	SwitchActiveOrganizationWithResponse(ctx context.Context, realm string, body SwitchActiveOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*SwitchActiveOrganizationResponse, error)
+	SwitchActiveOrganizationWithResponse(ctx context.Context, realm string, params *SwitchActiveOrganizationParams, body SwitchActiveOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*SwitchActiveOrganizationResponse, error)
 
 	// ListUserOrganizationsWithResponse List organizations for the given user
 	//
@@ -13843,13 +13883,13 @@ func (c *ClientWithResponses) GetActiveOrganizationWithResponse(ctx context.Cont
 
 // SwitchActiveOrganizationWithBodyWithResponse Switch active organization for authenticated user
 //
-// Switch the active organization context for the authenticated user.
+// Switch the active organization context for the authenticated user. Returning a token set from this endpoint is deprecated: from the Keycloak 27 release it always returns 204, and clients refresh their tokens through the token endpoint to pick up the new active organization. Call it with `tokens=false` to get that behavior now.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /{realm}/users/switch-organization (the `SwitchActiveOrganization` operationId).
-func (c *ClientWithResponses) SwitchActiveOrganizationWithBodyWithResponse(ctx context.Context, realm string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SwitchActiveOrganizationResponse, error) {
-	rsp, err := c.SwitchActiveOrganizationWithBody(ctx, realm, contentType, body, reqEditors...)
+func (c *ClientWithResponses) SwitchActiveOrganizationWithBodyWithResponse(ctx context.Context, realm string, params *SwitchActiveOrganizationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SwitchActiveOrganizationResponse, error) {
+	rsp, err := c.SwitchActiveOrganizationWithBody(ctx, realm, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13858,13 +13898,13 @@ func (c *ClientWithResponses) SwitchActiveOrganizationWithBodyWithResponse(ctx c
 
 // SwitchActiveOrganizationWithResponse Switch active organization for authenticated user
 //
-// Switch the active organization context for the authenticated user.
+// Switch the active organization context for the authenticated user. Returning a token set from this endpoint is deprecated: from the Keycloak 27 release it always returns 204, and clients refresh their tokens through the token endpoint to pick up the new active organization. Call it with `tokens=false` to get that behavior now.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /{realm}/users/switch-organization (the `SwitchActiveOrganization` operationId).
-func (c *ClientWithResponses) SwitchActiveOrganizationWithResponse(ctx context.Context, realm string, body SwitchActiveOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*SwitchActiveOrganizationResponse, error) {
-	rsp, err := c.SwitchActiveOrganization(ctx, realm, body, reqEditors...)
+func (c *ClientWithResponses) SwitchActiveOrganizationWithResponse(ctx context.Context, realm string, params *SwitchActiveOrganizationParams, body SwitchActiveOrganizationJSONRequestBody, reqEditors ...RequestEditorFn) (*SwitchActiveOrganizationResponse, error) {
+	rsp, err := c.SwitchActiveOrganization(ctx, realm, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -15777,6 +15817,9 @@ func ParseSwitchActiveOrganizationResponse(rsp *http.Response) (*SwitchActiveOrg
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case rsp.StatusCode == 400:
 		break // No content-type
